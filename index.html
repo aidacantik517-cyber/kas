@@ -1036,10 +1036,6 @@
                 <input id="setSaldoAwal" class="input-3d" type="number" min="0" step="1" required />
               </div>
               <div class="field">
-                <label>Saldo Awal Kas (Rp)</label>
-                <input id="setSaldoAwal" class="input-3d" type="number" min="0" step="1000" required />
-              </div>
-              <div class="field">
                 <label>Nama Ketua (TTD Laporan)</label>
                 <input id="setKetua" class="input-3d" type="text" />
               </div>
@@ -1126,8 +1122,8 @@
     // =========================================================================
     // KONFIGURASI BACKEND (UBAH KE false SAAT DIHUBUNGKAN KE GOOGLE APPS SCRIPT)
     // =========================================================================
-    const IS_PREVIEW = false;
-    const GAS_URL = "https://script.google.com/macros/s/AKfycbw__tz2g2Hc-qGURYPUbc93MCXE3GoXQt0dz_fGgtfUuZOEldsr0zXxQwxalIsRBTza/exec";
+    const IS_PREVIEW = FALSE;
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxZIzdm7ClK9gGaJH87RGb3hY0xD3QopUBW2VqH2yIogfrAQiOFXNgDTofAneTDe7LF/exec";
 
     const BULAN_NAMA = [
       '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -1690,7 +1686,9 @@
 
       const activeWarga = state.warga.filter(w => w.status === 'Aktif');
       const lunasCount = activeWarga.filter(w => {
-        const rec = state.iuran.find(i => i.wargaId === w.id && Number(i.tahun) === curYear && Number(i.bulan) === curMonth && i.status === 'Lunas');
+        const wId = String(w.id || '').trim();
+        if (!wId) return false;
+        const rec = state.iuran.find(i => String(i.wargaId || '').trim() === wId && Number(i.tahun) === curYear && Number(i.bulan) === curMonth && i.status === 'Lunas');
         return !!rec;
       }).length;
       const totalAktif = activeWarga.length;
@@ -1840,11 +1838,12 @@
       let lunasCount = 0, terkumpul = 0;
 
       const items = activeWarga.map(w => {
-        const rec = state.iuran.find(i => i.wargaId === w.id && Number(i.tahun) === tahun && Number(i.bulan) === bulan);
+        const wId = String(w.id || '').trim();
+        const rec = wId ? state.iuran.find(i => String(i.wargaId || '').trim() === wId && Number(i.tahun) === tahun && Number(i.bulan) === bulan) : null;
         const lunas = rec && rec.status === 'Lunas';
         const nominal = lunas ? Number(rec.nominal) : Number(state.settings.nominalIuran || 20000);
         if (lunas) { lunasCount++; terkumpul += nominal; }
-        return { warga: w, rec, lunas, nominal };
+        return { warga: w, rec, lunas, nominal, hasId: !!wId };
       });
 
       document.getElementById('iuranSummaryBadges').innerHTML = `
@@ -1868,21 +1867,28 @@
 
       tbody.innerHTML = filtered.map(it => {
         const w = it.warga;
+        const wId = String(w.id || '').trim();
         return `
           <tr>
-            <td><b>${esc(w.nama)}</b>${it.rec && it.rec.catatan ? `<div style="font-size:0.72rem; color:var(--text-muted);">${esc(it.rec.catatan)}</div>` : ''}</td>
+            <td>
+              <b>${esc(w.nama)}</b>
+              ${!it.hasId ? '<br/><span class="badge badge-danger" style="margin-top:4px; font-size:0.65rem;">ID Kosong di Sheet</span>' : ''}
+              ${it.rec && it.rec.catatan ? `<div style="font-size:0.72rem; color:var(--text-muted);">${esc(it.rec.catatan)}</div>` : ''}
+            </td>
             <td>${esc(w.blok || '-')}</td>
             <td><span class="badge ${it.lunas ? 'badge-success' : 'badge-danger'}">${it.lunas ? 'Lunas' : 'Belum'}</span></td>
             <td>${it.lunas ? fmtDate(it.rec.tglBayar) : '-'}</td>
             <td class="num">${rp(it.nominal)}</td>
             <td>
-              ${isAdmin() ? (it.lunas
-                ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="btn-3d btn-soft btn-sm" onclick="openIuranModal('${esc(w.id)}', ${bulan}, ${tahun})">Ubah</button>
-                    <button type="button" class="btn-3d btn-danger btn-sm" onclick="cancelIuran('${esc(w.id)}', ${bulan}, ${tahun}, '${esc(w.nama)}')">Batal</button>
-                   </div>`
-                : `<button type="button" class="btn-3d btn-success btn-sm" onclick="openIuranModal('${esc(w.id)}', ${bulan}, ${tahun})">Tandai Lunas</button>`
-              ) : (w.noHp ? `<a class="btn-3d btn-soft btn-sm" href="${esc(waUrl(w.noHp, w.nama))}" target="_blank" rel="noopener">WA</a>` : '-')}
+              ${!it.hasId
+                ? '<span style="font-size:0.72rem; color:var(--danger); font-weight:700;">Update Code.gs & Refresh</span>'
+                : (isAdmin() ? (it.lunas
+                  ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn-3d btn-soft btn-sm" onclick="openIuranModal('${esc(wId)}', ${bulan}, ${tahun})">Ubah</button>
+                      <button type="button" class="btn-3d btn-danger btn-sm" onclick="cancelIuran('${esc(wId)}', ${bulan}, ${tahun}, '${esc(w.nama)}')">Batal</button>
+                     </div>`
+                  : `<button type="button" class="btn-3d btn-success btn-sm" onclick="openIuranModal('${esc(wId)}', ${bulan}, ${tahun})">Tandai Lunas</button>`
+                ) : (w.noHp ? `<a class="btn-3d btn-soft btn-sm" href="${esc(waUrl(w.noHp, w.nama))}" target="_blank" rel="noopener">WA</a>` : '-'))}
             </td>
           </tr>`;
       }).join('');
@@ -1890,47 +1896,54 @@
 
     /* ==================== 4. RENDER DATA WARGA ==================== */
     function renderWarga() {
+      const q = document.getElementById('wargaSearch').value.trim().toLowerCase();
+      const sf = document.getElementById('wargaStatusFilter').value;
       const aktifCount = state.warga.filter(w => w.status === 'Aktif').length;
       const nonaktifCount = state.warga.length - aktifCount;
+      const missingIdCount = state.warga.filter(w => !String(w.id || '').trim()).length;
       const sumEl = document.getElementById('wargaSummaryBadges');
       if (sumEl) {
         sumEl.innerHTML = `
           <span class="badge badge-success">Aktif: ${aktifCount}</span>
           <span class="badge badge-warn">Nonaktif: ${nonaktifCount}</span>
+          ${missingIdCount > 0 ? `<span class="badge badge-danger">${missingIdCount} warga tanpa ID (update Code.gs & Refresh)</span>` : ''}
         `;
       }
 
-      const q = document.getElementById('wargaSearch').value.trim().toLowerCase();
-      const sf = document.getElementById('wargaStatusFilter').value;
       const rows = state.warga.filter(w => {
         if (sf !== 'ALL' && w.status !== sf) return false;
         if (q && !(w.nama.toLowerCase().includes(q) || String(w.blok).toLowerCase().includes(q) || String(w.noHp).includes(q))) return false;
         return true;
       });
-
       const tbody = document.getElementById('wargaTableBody');
       const colSpan = isAdmin() ? 6 : 5;
       if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Belum ada data warga yang cocok.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Belum ada data warga.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = rows.map(w => `
+      tbody.innerHTML = rows.map(w => {
+        const wId = String(w.id || '').trim();
+        return `
         <tr>
-          <td><b>${esc(w.nama)}</b></td>
+          <td>
+            <b>${esc(w.nama)}</b>
+            ${!wId ? '<br/><span class="badge badge-danger" style="margin-top:4px; font-size:0.65rem;">ID Kosong di Sheet</span>' : ''}
+          </td>
           <td>${esc(w.blok || '-')}</td>
           <td>${w.noHp ? `<a href="${esc(waUrl(w.noHp, w.nama))}" target="_blank" rel="noopener" style="color:var(--indigo); font-weight:700; text-decoration:none;">${esc(w.noHp)}</a>` : '-'}</td>
           <td><span class="badge ${w.status === 'Aktif' ? 'badge-success' : 'badge-warn'}">${esc(w.status)}</span></td>
           <td>${esc(w.catatan || '-')}</td>
           ${isAdmin() ? `
             <td>
+              ${wId ? `
               <div style="display:flex; gap:6px;">
-                <button type="button" class="btn-3d btn-soft btn-sm" onclick="openWargaModal('${esc(w.id)}')">Edit</button>
-                <button type="button" class="btn-3d btn-danger btn-sm" onclick="confirmDeleteWarga('${esc(w.id)}', '${esc(w.nama)}')">Hapus</button>
-              </div>
+                <button type="button" class="btn-3d btn-soft btn-sm" onclick="openWargaModal('${esc(wId)}')">Edit</button>
+                <button type="button" class="btn-3d btn-danger btn-sm" onclick="confirmDeleteWarga('${esc(wId)}', '${esc(w.nama)}')">Hapus</button>
+              </div>` : `<span style="font-size:0.72rem; color:var(--danger); font-weight:700;">Perlu ID</span>`}
             </td>` : ''}
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
     }
 
     /* ==================== 5. RENDER LAPORAN & CETAK ==================== */
@@ -2081,9 +2094,16 @@
     }
 
     function buildWargaOptionsHtml(selectedId) {
+      const sel = String(selectedId || '').trim();
       const aktif = state.warga.filter(w => w.status === 'Aktif');
       const nonaktif = state.warga.filter(w => w.status !== 'Aktif');
-      const mkOpt = w => `<option value="${esc(w.id)}" ${w.id === selectedId ? 'selected' : ''}>${esc(w.nama)}${w.blok ? ' — ' + esc(w.blok) : ''}</option>`;
+      const mkOpt = w => {
+        const cleanId = String(w.id || '').trim();
+        if (!cleanId) {
+          return `<option value="" disabled>${esc(w.nama)}${w.blok ? ' — ' + esc(w.blok) : ''} (ID kosong — Refresh)</option>`;
+        }
+        return `<option value="${esc(cleanId)}" ${cleanId === sel ? 'selected' : ''}>${esc(w.nama)}${w.blok ? ' — ' + esc(w.blok) : ''}</option>`;
+      };
       let html = '<option value="">-- Pilih Data Warga --</option>';
       if (aktif.length) {
         html += '<optgroup label="Warga Aktif">' + aktif.map(mkOpt).join('') + '</optgroup>';
@@ -2105,7 +2125,7 @@
       const tglParts = String(tglVal).split('-');
       const defaultYear = Number(preset?.tahun || parsedRef?.tahun || tglParts[0] || curYear);
       const defaultMonth = Number(preset?.bulan || parsedRef?.bulan || tglParts[1] || curMonth);
-      const defaultWargaId = preset?.wargaId || parsedRef?.wargaId || '';
+      const defaultWargaId = String(preset?.wargaId || parsedRef?.wargaId || '').trim();
       const defaultNominal = preset?.nominal !== undefined
         ? preset.nominal
         : (existing ? existing.nominal : (katVal === 'Iuran Warga' ? (state.settings.nominalIuran || 20000) : ''));
@@ -2116,7 +2136,8 @@
       const fillKat = (j, selected) => (j === 'Masuk' ? KATEGORI_MASUK : KATEGORI_KELUAR)
         .map(k => `<option value="${k}" ${k === selected ? 'selected' : ''}>${k}</option>`).join('');
       const bulanOpts = BULAN_NAMA.slice(1).map((b, i) => `<option value="${i + 1}" ${i + 1 === defaultMonth ? 'selected' : ''}>${b}</option>`).join('');
-      const tahunOpts = [curYear - 2, curYear - 1, curYear, curYear + 1].map(y => `<option value="${y}" ${y === defaultYear ? 'selected' : ''}>${y}</option>`).join('');
+      const tahunList = Array.from(new Set([curYear - 2, curYear - 1, curYear, curYear + 1, defaultYear])).sort((a, b) => a - b);
+      const tahunOpts = tahunList.map(y => `<option value="${y}" ${y === defaultYear ? 'selected' : ''}>${y}</option>`).join('');
 
       openModal(existing ? 'Edit Transaksi Kas' : 'Catat Transaksi Kas', `
         <form id="kasForm" class="form-grid">
@@ -2189,15 +2210,16 @@
         wargaEl.required = isIuran;
 
         if (!isIuran) {
-          submitBtn.disabled = false;
           statusBox.innerHTML = '';
+          submitBtn.disabled = false;
           return;
         }
 
-        const wId = wargaEl.value;
+        const wId = String(wargaEl.value || '').trim();
         const b = Number(blnEl.value);
         const y = Number(thnEl.value);
-        const wargaObj = state.warga.find(x => x.id === wId);
+        const wargaObj = wId ? state.warga.find(x => String(x.id || '').trim() === wId) : null;
+        const missingIds = state.warga.filter(w => !String(w.id || '').trim()).length;
 
         if (autoFillFields) {
           if (!nomEl.value || Number(nomEl.value) === 0) {
@@ -2209,7 +2231,11 @@
         }
 
         if (!wId) {
-          statusBox.innerHTML = '<span class="badge badge-indigo">Pilih warga untuk cek status lunas.</span>';
+          if (missingIds > 0) {
+            statusBox.innerHTML = `<div style="background:#FEF3C7; border:1px solid #F59E0B; border-radius:10px; padding:8px 10px; font-size:0.76rem; color:#92400E;"><b>${missingIds} data warga belum punya ID</b> di kolom A sheet <code>Warga</code>. Perbarui <b>Code.gs</b> (New version) lalu klik <b>Refresh</b> agar ID dibuat otomatis.</div>`;
+          } else {
+            statusBox.innerHTML = '<span class="badge badge-indigo">Pilih warga untuk cek status lunas.</span>';
+          }
           submitBtn.disabled = false;
           return;
         }
@@ -2270,6 +2296,14 @@
       document.getElementById('kasForm').onsubmit = async (e) => {
         e.preventDefault();
         const isIuran = jenisEl.value === 'Masuk' && katEl.value === 'Iuran Warga';
+        const wId = String(wargaEl.value || '').trim();
+        if (isIuran && !wId) {
+          toast('Pilih Data Warga yang memiliki ID valid terlebih dahulu (atau klik Refresh setelah update Code.gs).', 'error');
+          return;
+        }
+        const prevBtnText = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Menyimpan...';
         try {
           const payload = {
             id: existing ? existing.id : '',
@@ -2279,7 +2313,7 @@
             nominal: Number(nomEl.value),
             keterangan: ketEl.value.trim(),
             ...(isIuran ? {
-              wargaId: wargaEl.value,
+              wargaId: wId,
               bulan: Number(blnEl.value),
               tahun: Number(thnEl.value)
             } : {})
@@ -2301,7 +2335,12 @@
           closeModal();
           renderCurrentView();
           toast(isIuran ? 'Iuran Warga tersimpan & tersinkron dua arah.' : 'Transaksi berhasil disimpan.', 'success');
-        } catch (err) { toast(err.message, 'error'); }
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = prevBtnText;
+        }
       };
     }
 
